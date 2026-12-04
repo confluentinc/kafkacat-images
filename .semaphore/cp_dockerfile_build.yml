@@ -150,8 +150,8 @@ blocks:
         always:
           commands:
             - . publish-test-results
-            - artifact push workflow target/test-results
-            - artifact push workflow target --destination target-AMD
+            - artifact push workflow target/test-results --force
+            - artifact push workflow target --destination target-AMD --force
   - name: Deploy AMD confluentinc/cp-kcat
     dependencies: ["Build, Test, & Scan AMD"]
     run:
@@ -208,8 +208,8 @@ blocks:
         always:
           commands:
             - . publish-test-results
-            - artifact push workflow target/test-results
-            - artifact push workflow target --destination target-ARM
+            - artifact push workflow target/test-results --force
+            - artifact push workflow target --destination target-ARM --force
   - name: Deploy ARM confluentinc/cp-kcat
     dependencies: ["Build & Test ARM"]
     run:
