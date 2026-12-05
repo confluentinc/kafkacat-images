@@ -151,8 +151,8 @@ blocks:
         always:
           commands:
             - . publish-test-results
-            - artifact push workflow target/test-results
-            - artifact push workflow target --destination target-AMD
+            - artifact push workflow target/test-results --force
+            - artifact push workflow target --destination target-AMD --force
   - name: Build & Test ARM
     dependencies: ["Validation"]
     run:
@@ -178,8 +178,8 @@ blocks:
         always:
           commands:
             - . publish-test-results
-            - artifact push workflow target/test-results
-            - artifact push workflow target --destination target-ARM
+            - artifact push workflow target/test-results --force
+            - artifact push workflow target --destination target-ARM --force
 after_pipeline:
   task:
     agent:
