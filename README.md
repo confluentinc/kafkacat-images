@@ -19,12 +19,96 @@ Properties are inherited from a top-level POM. Properties may be overridden on t
 
 ## Building
 
-This project uses `maven-assembly-plugin` and `dockerfile-maven-plugin` to build Docker images via Maven.
+This project builds a Docker image with Maven. The image compiles [kcat](https://github.com/edenhill/kcat) from source on Red Hat UBI and does not install Confluent Platform packages, but Maven needs Confluent's public Maven repository for the parent POMs.
 
-To build SNAPSHOT images, configure `.m2/settings.xml` for SNAPSHOT dependencies. These must be available at build time.
+### 1. Check out a `-post` branch
+
+Build from a release branch whose name ends in `-post`, for example `8.2.5-post`. These match released Confluent Platform versions whose parent POMs are public.
+
+**Do not** build from `master`, `8.x` or `7.x`. These are development branches, and the parent POMs they need are not public, so the build fails.
 
 ```
-mvn clean package -Pdocker -DskipTests # Build local images
+git clone --branch 8.2.5-post https://github.com/confluentinc/kafkacat-images.git
+cd kafkacat-images
+```
+
+### 2. Add Confluent's Maven repository to `~/.m2/settings.xml`
+
+This repo's `pom.xml` inherits from `io.confluent:common-docker`, which is published only to `https://packages.confluent.io/maven/`. Add it to `~/.m2/settings.xml`:
+
+```xml
+<settings>
+  <profiles>
+    <profile>
+      <id>confluent</id>
+      <repositories>
+        <repository>
+          <id>confluent</id>
+          <url>https://packages.confluent.io/maven/</url>
+        </repository>
+      </repositories>
+      <pluginRepositories>
+        <pluginRepository>
+          <id>confluent</id>
+          <url>https://packages.confluent.io/maven/</url>
+        </pluginRepository>
+      </pluginRepositories>
+    </profile>
+  </profiles>
+  <activeProfiles>
+    <activeProfile>confluent</activeProfile>
+  </activeProfiles>
+</settings>
+```
+
+### 3. Build the image
+
+First, find which Maven profile builds the images on your branch. Newer releases build with `docker-fabric8`. On those releases the older `docker` profile still exists but no longer builds images, so the build reports `BUILD SUCCESS` without creating any:
+
+```
+mvn help:all-profiles -N | grep -q 'Profile Id: docker-fabric8' && echo docker-fabric8 || echo docker
+```
+
+Then build with that profile:
+
+```
+mvn clean package -P<profile> -DskipTests
+```
+
+For example, on `8.2.5-post` the profile is `docker-fabric8`, so the command is `mvn clean package -Pdocker-fabric8 -DskipTests`.
+
+If the profile is `docker` and you are on a Mac with Apple Silicon, this command fails. See [Apple Silicon and the `docker` profile](#apple-silicon-and-the-docker-profile) below.
+
+To confirm the image was built, check that the `cp-kcat` module takes minutes rather than seconds, and list it:
+
+```
+docker images | grep cp-kcat
+```
+
+The built image is tagged `placeholder/confluentinc/cp-kcat:<version>-ubi9`, for example `placeholder/confluentinc/cp-kcat:8.2.5-ubi9`. Set `-Ddocker.registry=<your-registry>/` to use a different prefix.
+
+### Docker Desktop on macOS
+
+Maven's Docker plugins look for Docker at `/var/run/docker.sock`. Docker Desktop on macOS uses `~/.docker/run/docker.sock`, so set `DOCKER_HOST` before building:
+
+```
+export DOCKER_HOST=unix://$HOME/.docker/run/docker.sock
+```
+
+Without it, the build fails with `No <dockerHost> given, no DOCKER_HOST environment variable`.
+
+### Apple Silicon and the `docker` profile
+
+Older branches (for example `8.2.0-post`) build with the `docker` profile, which uses an older Maven plugin (`dockerfile-maven-plugin`) that does not run on Apple Silicon. The build fails with `UnsatisfiedLinkError` and `missing compatible architecture (have 'i386,x86_64', need 'arm64e, arm64e.v1, arm64, arm64')`.
+
+On those branches, build the image with `docker build` instead. Maven is not needed, because the Dockerfile only copies files that are already in the repository. Replace `8.2.0` with the version of the branch you checked out:
+
+```
+cd kcat
+docker build -f Dockerfile.ubi9 \
+    --build-arg PROJECT_VERSION=8.2.0 \
+    --build-arg ARTIFACT_ID=cp-kcat \
+    -t placeholder/confluentinc/cp-kcat:8.2.0-ubi9 .
 ```
 
 ## License
